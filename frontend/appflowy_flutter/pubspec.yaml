@@ -258,6 +258,8 @@ dependency_overrides:
 flutter:
   generate: true
   uses-material-design: true
+  shaders:
+    - assets/shaders/liquid_glass.frag
 
   fonts:
     - family: Poppins
