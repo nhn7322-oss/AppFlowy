@@ -1,12 +1,14 @@
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet_buttons.dart';
 import 'package:appflowy/plugins/base/drag_handler.dart';
+import 'package:appflowy/shared/custom_font_button.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 
+/// App-wide notifier for the selected note font from CustomFontButton
+final ValueNotifier<String> customAppFontNotifier = ValueNotifier('Default');
+
 extension BottomSheetPaddingExtension on BuildContext {
-  /// Calculates the total amount of space that should be added to the bottom of
-  /// a bottom sheet
   double bottomSheetPadding({
     bool ignoreViewPadding = true,
   }) {
@@ -16,7 +18,6 @@ extension BottomSheetPaddingExtension on BuildContext {
     if (!ignoreViewPadding) {
       bottom += viewPadding.bottom;
     }
-    // for screens with 0 view padding, add some even more space
     bottom += viewPadding.bottom == 0 ? 28.0 : 16.0;
     bottom += viewInsets.bottom;
     return bottom;
@@ -30,18 +31,15 @@ Future<T?> showMobileBottomSheet<T>(
   bool isDragEnabled = true,
   bool showDragHandle = false,
   bool showHeader = false,
-  // this field is only used if showHeader is true
   bool showBackButton = false,
   bool showCloseButton = false,
   bool showRemoveButton = false,
   VoidCallback? onRemove,
-  // this field is only used if showHeader is true
   String title = '',
   bool isScrollControlled = true,
   bool showDivider = true,
   bool useRootNavigator = false,
   ShapeBorder? shape,
-  // the padding of the content, the padding of the header area is fixed
   EdgeInsets padding = EdgeInsets.zero,
   Color? backgroundColor,
   BoxConstraints? constraints,
@@ -51,9 +49,7 @@ Future<T?> showMobileBottomSheet<T>(
   void Function(BuildContext context)? onDone,
   bool enableDraggableScrollable = false,
   bool enableScrollable = false,
-  // this field is only used if showDragHandle is true
   Widget Function(BuildContext, ScrollController)? scrollableWidgetBuilder,
-  // only used when enableDraggableScrollable is true
   double minChildSize = 0.5,
   double maxChildSize = 0.8,
   double initialChildSize = 0.51,
@@ -69,13 +65,14 @@ Future<T?> showMobileBottomSheet<T>(
 
   shape ??= const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(
-      top: Radius.circular(16),
+      top: Radius.circular(32),
     ),
   );
 
-  backgroundColor ??= Theme.of(context).brightness == Brightness.light
-      ? const Color(0xFFF7F8FB)
-      : const Color(0xFF23262B);
+  final isLight = Theme.of(context).brightness == Brightness.light;
+  backgroundColor ??= isLight
+      ? const Color(0xFFF7F8FB).withValues(alpha: 0.92)
+      : const Color(0xFF1C1C1E).withValues(alpha: 0.92);
   barrierColor ??= Colors.black.withValues(alpha: 0.3);
 
   return showModalBottomSheet<T>(
@@ -92,15 +89,12 @@ Future<T?> showMobileBottomSheet<T>(
     useRootNavigator: useRootNavigator,
     builder: (context) {
       final List<Widget> children = [];
-
       final Widget child = builder(context);
 
-      // if the children is only one, we don't need to wrap it with a column
       if (!showDragHandle && !showHeader && !showDivider) {
         return child;
       }
 
-      // ----- header area -----
       if (showDragHandle) {
         children.add(
           dragHandleBuilder?.call(context) ?? const DragHandle(),
@@ -126,8 +120,6 @@ Future<T?> showMobileBottomSheet<T>(
           );
         }
       }
-
-      // ----- header area -----
 
       if (enableDraggableScrollable) {
         final keyboardSize =
@@ -174,9 +166,7 @@ Future<T?> showMobileBottomSheet<T>(
         );
       }
 
-      // ----- content area -----
       if (enablePadding) {
-        // add content padding and extra bottom padding
         children.add(
           Padding(
             padding:
@@ -187,7 +177,6 @@ Future<T?> showMobileBottomSheet<T>(
       } else {
         children.add(child);
       }
-      // ----- content area -----
 
       if (children.length == 1) {
         return children.first;
@@ -223,25 +212,22 @@ class BottomSheetHeader extends StatelessWidget {
   });
 
   final String title;
-
   final bool showBackButton;
   final bool showCloseButton;
   final bool showRemoveButton;
   final bool showDoneButton;
-
   final VoidCallback? onRemove;
   final VoidCallback? onBack;
   final VoidCallback? onClose;
-
   final void Function(BuildContext context)? onDone;
 
   @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4.0),
+      padding: const EdgeInsets.only(bottom: 4.0, left: 4.0, right: 8.0),
       child: SizedBox(
-        height: 44.0, // the height of the header area is fixed
+        height: 48.0,
         child: Stack(
           children: [
             if (showBackButton)
@@ -267,7 +253,7 @@ class BottomSheetHeader extends StatelessWidget {
               ),
             Align(
               child: Container(
-                constraints: const BoxConstraints(maxWidth: 250),
+                constraints: const BoxConstraints(maxWidth: 200),
                 child: Text(
                   title,
                   style: theme.textStyle.heading4.prominent(
@@ -286,6 +272,21 @@ class BottomSheetHeader extends StatelessWidget {
                     } else {
                       Navigator.pop(context);
                     }
+                  },
+                ),
+              )
+            else
+              Align(
+                alignment: Alignment.centerRight,
+                child: ValueListenableBuilder<String>(
+                  valueListenable: customAppFontNotifier,
+                  builder: (context, currentFont, _) {
+                    return CustomFontButton(
+                      currentFont: currentFont,
+                      onFontSelected: (font) {
+                        customAppFontNotifier.value = font;
+                      },
+                    );
                   },
                 ),
               ),
