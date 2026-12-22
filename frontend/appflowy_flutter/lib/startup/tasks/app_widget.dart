@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:appflowy/mobile/application/mobile_router.dart';
+import 'package:appflowy/mobile/presentation/bottom_sheet/show_mobile_bottom_sheet.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
 import 'package:appflowy/shared/clipboard_state.dart';
 import 'package:appflowy/shared/easy_localiation_service.dart';
@@ -60,8 +61,6 @@ class InitAppWidgetTask extends LaunchTask {
     final dateTimeSettings =
         await UserSettingsBackendService().getDateTimeSettings();
 
-    // If the passed-in context is not the same as the context of the
-    // application widget, the application widget will be rebuilt.
     final app = ApplicationWidget(
       key: ValueKey(context),
       appearanceSetting: appearanceSetting,
@@ -73,7 +72,6 @@ class InitAppWidgetTask extends LaunchTask {
     runApp(
       EasyLocalization(
         supportedLocales: const [
-          // In alphabetical order
           Locale('am', 'ET'),
           Locale('ar', 'SA'),
           Locale('ca', 'ES'),
@@ -152,7 +150,6 @@ class _ApplicationWidgetState extends State<ApplicationWidget> {
   @override
   void initState() {
     super.initState();
-    // Avoid rebuild routerConfig when the appTheme is changed.
     routerConfig = generateRouter(widget.child);
   }
 
@@ -160,6 +157,57 @@ class _ApplicationWidgetState extends State<ApplicationWidget> {
   void dispose() {
     _commandPaletteNotifier.dispose();
     super.dispose();
+  }
+
+  /// Applies Mornye's pure black/graphite palette, NoSplash feel, rounded
+  /// shapes, and live font family on top of AppFlowy's ThemeData.
+  ThemeData _applyMornyeTheme(
+    ThemeData base, {
+    required bool isDark,
+    required String? fontFamily,
+  }) {
+    final surface = isDark ? Colors.black : Colors.white;
+    final grouped = isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7);
+    final controlShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+
+    return base.copyWith(
+      scaffoldBackgroundColor: surface,
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      textTheme: fontFamily != null
+          ? base.textTheme.apply(fontFamily: fontFamily)
+          : base.textTheme,
+      cardTheme: CardThemeData(
+        color: grouped,
+        elevation: 0,
+        shape: controlShape,
+      ),
+      dividerTheme: DividerThemeData(
+        color: isDark ? const Color(0xFF38383A) : const Color(0xFFC6C6C8),
+        thickness: 0.5,
+        space: 0.5,
+      ),
+      appBarTheme: base.appBarTheme.copyWith(
+        backgroundColor: surface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: grouped,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: grouped,
+        shape: controlShape,
+      ),
+    );
   }
 
   @override
@@ -229,50 +277,61 @@ class _ApplicationWidgetState extends State<ApplicationWidget> {
               child: ToastificationWrapper(
                 child: Listener(
                   onPointerSignal: (pointerSignal) {
-                    /// This is a workaround to deal with below question:
-                    /// When the mouse hovers over the tooltip, the scroll event is intercepted by it
-                    /// Here, we listen for the scroll event and then remove the tooltip to avoid that situation
                     if (pointerSignal is PointerScrollEvent) {
                       Tooltip.dismissAllToolTips();
                     }
                   },
-                  child: MaterialApp.router(
-                    debugShowCheckedModeBanner: false,
-                    theme: state.lightTheme,
-                    darkTheme: state.darkTheme,
-                    themeMode: state.themeMode,
-                    localizationsDelegates: context.localizationDelegates,
-                    supportedLocales: context.supportedLocales,
-                    locale: state.locale,
-                    routerConfig: routerConfig,
-                    builder: (context, child) {
-                      final brightness = Theme.of(context).brightness;
-                      final fontFamily = state.font
-                          .orDefault(defaultFontFamily)
-                          .fontFamilyName;
-
-                      return AnimatedAppFlowyTheme(
-                        data: brightness == Brightness.light
-                            ? themeBuilder.light(fontFamily: fontFamily)
-                            : themeBuilder.dark(fontFamily: fontFamily),
-                        child: MediaQuery(
-                          // use the 1.0 as the textScaleFactor to avoid the text size
-                          //  affected by the system setting.
-                          data: MediaQuery.of(context).copyWith(
-                            textScaler:
-                                TextScaler.linear(state.textScaleFactor),
-                          ),
-                          child: overlayManagerBuilder(
-                            context,
-                            !UniversalPlatform.isMobile &&
-                                    FeatureFlag.search.isOn
-                                ? CommandPalette(
-                                    notifier: _commandPaletteNotifier,
-                                    child: child,
-                                  )
-                                : child,
-                          ),
+                  child: ValueListenableBuilder<String>(
+                    valueListenable: customAppFontNotifier,
+                    builder: (context, selectedFont, _) {
+                      final activeFont =
+                          selectedFont == 'Default' ? null : selectedFont;
+                      return MaterialApp.router(
+                        debugShowCheckedModeBanner: false,
+                        theme: _applyMornyeTheme(
+                          state.lightTheme,
+                          isDark: false,
+                          fontFamily: activeFont,
                         ),
+                        darkTheme: _applyMornyeTheme(
+                          state.darkTheme,
+                          isDark: true,
+                          fontFamily: activeFont,
+                        ),
+                        themeMode: state.themeMode,
+                        localizationsDelegates: context.localizationDelegates,
+                        supportedLocales: context.supportedLocales,
+                        locale: state.locale,
+                        routerConfig: routerConfig,
+                        builder: (context, child) {
+                          final brightness = Theme.of(context).brightness;
+                          final fontFamily = activeFont ??
+                              state.font
+                                  .orDefault(defaultFontFamily)
+                                  .fontFamilyName;
+
+                          return AnimatedAppFlowyTheme(
+                            data: brightness == Brightness.light
+                                ? themeBuilder.light(fontFamily: fontFamily)
+                                : themeBuilder.dark(fontFamily: fontFamily),
+                            child: MediaQuery(
+                              data: MediaQuery.of(context).copyWith(
+                                textScaler:
+                                    TextScaler.linear(state.textScaleFactor),
+                              ),
+                              child: overlayManagerBuilder(
+                                context,
+                                !UniversalPlatform.isMobile &&
+                                        FeatureFlag.search.isOn
+                                    ? CommandPalette(
+                                        notifier: _commandPaletteNotifier,
+                                        child: child,
+                                      )
+                                    : child,
+                              ),
+                            ),
+                          );
+                        },
                       );
                     },
                   ),
